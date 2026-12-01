@@ -443,5 +443,11 @@ public enum NFSeProvider : sbyte
     /// Piúma
     /// </summary>
     [Description("Piúma")]
-    Piuma = 82
+    Piuma = 82,
+
+    /// <summary>
+    /// Provedor SIL Tecnologia (webservice NotaFiscalNacional, layout nacional).
+    /// </summary>
+    [Description("SIL Tecnologia")]
+    SilTecnologia = 83
 }

@@ -1,3 +1,4 @@
+using OpenAC.Net.DFe.Core.Http;
 using OpenAC.Net.Core.Extensions;
 using OpenAC.Net.Core.Logging;
 using OpenAC.Net.DFe.Core.Extensions;
@@ -35,7 +36,7 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.VilaVelhaSoap
             : this(configuracaoNFSe, serviceInfo, null)
         { Console.WriteLine("Provider Vila Velha Carregado."); }
 
-        public VilaVelhaSoapWebservice(ConfiguracaoNFSe configuracaoNFSe, NFSeServiceInfo serviceInfo, INFSeHttpTransport? httpTransport)
+        public VilaVelhaSoapWebservice(ConfiguracaoNFSe configuracaoNFSe, NFSeServiceInfo serviceInfo, IDFeHttpTransport? httpTransport)
             : base(configuracaoNFSe, serviceInfo, httpTransport)
         { }
 
@@ -64,9 +65,10 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.VilaVelhaSoap
         /// Distribui os DF-e para contribuintes relacionados à NFS-e.
         /// </summary>
         /// <param name="nsu">Número NSU.</param>
+        /// <param name="cnpjCpf">Documento do contribuinte.</param>
         /// <returns>Resposta da consulta contendo os DF-e.</returns>
         /// <param name="cancellationToken">Token para cancelar a operação assíncrona.</param>
-        public override async Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, CancellationToken cancellationToken = default)
+        public override async Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, string? cnpjCpf = null, CancellationToken cancellationToken = default)
         {
             throw new System.NotImplementedException();
         }

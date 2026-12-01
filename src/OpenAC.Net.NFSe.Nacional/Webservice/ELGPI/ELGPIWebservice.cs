@@ -1,4 +1,6 @@
-﻿using OpenAC.Net.Core.Logging;
+using OpenAC.Net.DFe.Core.Storage;
+using OpenAC.Net.DFe.Core.Http;
+using OpenAC.Net.Core.Logging;
 using OpenAC.Net.NFSe.Nacional.Common;
 using OpenAC.Net.NFSe.Nacional.Common.Model;
 using OpenAC.Net.NFSe.Nacional.Common.Types;
@@ -34,7 +36,7 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.ELGPI
             : this(configuracaoNFSe, serviceInfo, null)
         { Console.WriteLine("Provider ELG GPI Caregado."); }
 
-        public ELGPIWebservice(ConfiguracaoNFSe configuracaoNFSe, NFSeServiceInfo serviceInfo, INFSeHttpTransport? httpTransport)
+        public ELGPIWebservice(ConfiguracaoNFSe configuracaoNFSe, NFSeServiceInfo serviceInfo, IDFeHttpTransport? httpTransport)
             : base(configuracaoNFSe, serviceInfo, httpTransport)
         { }
 
@@ -63,9 +65,10 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.ELGPI
         /// Distribui os DF-e para contribuintes relacionados à NFS-e.
         /// </summary>
         /// <param name="nsu">Número NSU.</param>
+        /// <param name="cnpjCpf">Documento do contribuinte.</param>
         /// <returns>Resposta da consulta contendo os DF-e.</returns>
         /// <param name="cancellationToken">Token para cancelar a operação assíncrona.</param>
-        public override async Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, CancellationToken cancellationToken = default)
+        public override async Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, string? cnpjCpf = null, CancellationToken cancellationToken = default)
         {
             throw new System.NotImplementedException();
         }
@@ -179,7 +182,7 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.ELGPI
                 : $"{evento.Informacoes.ChNFSe}{evento.Informacoes.Evento.Descricao}";
 
             await GravarDpsEmDiscoAsync(evento.Xml, $"{prefixoNomeArquivoDps}_evento.xml",
-                    documento, evento.Informacoes.DhEvento.DateTime, true, cancellationToken: cancellationToken);
+                    documento, evento.Informacoes.DhEvento.DateTime, DFeArquivoExiste.LancarErro, cancellationToken: cancellationToken);
 
             var envio = new EventoEnvio
             {
@@ -248,7 +251,7 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.ELGPI
                     .Descendants()
                     .FirstOrDefault(x => x.Name.LocalName == "nSeqEvento")?.Value ?? "00";
 
-                await GravarNFSeEmDiscoAsync(retorno.Resultado.XmlEvento, $"{prefixoNomeArquivoEventoNfse}_evento_{nSeqEvento}.xml", documento, evento.Informacoes.DhEvento.DateTime, true, cancellationToken: cancellationToken);
+                await GravarNFSeEmDiscoAsync(retorno.Resultado.XmlEvento, $"{prefixoNomeArquivoEventoNfse}_evento_{nSeqEvento}.xml", documento, evento.Informacoes.DhEvento.DateTime, DFeArquivoExiste.LancarErro, cancellationToken: cancellationToken);
             }
 
             return retorno;

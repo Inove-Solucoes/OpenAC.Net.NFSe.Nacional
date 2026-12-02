@@ -276,7 +276,7 @@
 			</Ambientes>
 		</serviceInfo>
 		<serviceInfo Id="3205200">
-			<Tipo>VilaVelhaSoap</Tipo>
+			<Tipo>SilTecnologia</Tipo>
 			<Nome>Vila Velha</Nome>
 			<UF>ES</UF>
 			<Ambientes>

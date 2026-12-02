@@ -31,6 +31,27 @@ public class TestSilTecnologia
     private static string CaminhoSchemaNFSe => Path.Combine(AppContext.BaseDirectory, "Schemas", "1.01", "Producao", "NFSe_v1.01.xsd");
 
     [Test]
+    [Arguments(VersaoNFSe.Ve100)]
+    [Arguments(VersaoNFSe.Ve101)]
+    public async Task VilaVelha_UsaProvedorSilComEnderecosDoMunicipio(VersaoNFSe versao)
+    {
+        var config = new ConfiguracaoNFSe();
+        config.Geral.Versao = versao;
+        config.WebServices.CodigoMunicipio = 3205200;
+
+        var manager = NFSeServiceManager.Instance;
+        var municipio = manager.Services.Webservices.Single(x => x.Codigo == config.WebServices.CodigoMunicipio);
+
+        await Assert.That(municipio.Provider).IsEqualTo(NFSeProvider.SilTecnologia);
+        await Assert.That(manager.GetProvider(config).GetType()).IsEqualTo(typeof(SilTecnologiaWebService));
+        await Assert.That(manager.Providers[NFSeProvider.VilaVelhaSoap][versao]).IsEqualTo(typeof(SilTecnologiaWebService));
+        await Assert.That(municipio[DFeTipoAmbiente.Homologacao][TipoUrl.Enviar])
+            .IsEqualTo("http://tributacao.vilavelha.es.gov.br:8080/tbwhomologacao/services/NotaFiscalNacional");
+        await Assert.That(municipio[DFeTipoAmbiente.Producao][TipoUrl.Enviar])
+            .IsEqualTo("https://tributacao.vilavelha.es.gov.br:443/tbw/services/NotaFiscalNacional");
+    }
+
+    [Test]
     public async Task Montar_PreencheCamposFixosEEmitente()
     {
         var dps = MontarDps();
@@ -145,6 +166,32 @@ public class TestSilTecnologia
     }
 
     [Test]
+    public async Task Enviar_EmHomologacao_IncluiIndDestEUsaAliquotaDoIss()
+    {
+        var (provedor, transporte, certificado) = CriarProvedorComSchema("Homologacao", RetornoSoap(
+            "<Retorno><Status>ERRO</Status><MensagemErro>Resposta simulada</MensagemErro></Retorno>"));
+        using var certificadoTeste = certificado;
+        var dps = MontarDps();
+        dps.Informacoes.TipoAmbiente = DFeTipoAmbiente.Homologacao;
+        dps.Informacoes.Valores.Tributos.Municipal.Aliquota = 5m;
+
+        await provedor.EnviarAsync(dps);
+
+        var envelope = XDocument.Parse(transporte.UltimoEnvio!);
+        var operacao = envelope.Descendants().Single(x => x.Name.LocalName == "NotaFiscalNacionalGerar");
+        var nfse = XDocument.Parse(operacao.Element("xml")!.Value);
+        var infDps = nfse.Descendants().Single(x => x.Name.LocalName == "infDPS");
+        var servico = infDps.Elements().Single(x => x.Name.LocalName == "serv");
+        var indicador = servico.ElementsBeforeSelf().Last();
+
+        await Assert.That(indicador.Name.LocalName).IsEqualTo("indDest");
+        await Assert.That(indicador.Value).IsEqualTo("0");
+        await Assert.That(nfse.Descendants().Single(x => x.Name.LocalName == "pAliqAplic").Value).IsEqualTo("5.00");
+        await Assert.That(nfse.Descendants().Single(x => x.Name.LocalName == "vISSQN").Value).IsEqualTo("50.00");
+        await Assert.That(infDps.Descendants().Any(x => x.Name.LocalName == "pAliq")).IsFalse();
+    }
+
+    [Test]
     public async Task Enviar_RetornoComErro_PreencheErros()
     {
         var (provedor, _, _) = CriarProvedor(RetornoSoap("<Retorno><Status>ERRO</Status>" +
@@ -156,6 +203,25 @@ public class TestSilTecnologia
         await Assert.That(retorno.Resultado!.Erros.Count).IsEqualTo(1);
         await Assert.That(retorno.Resultado.Erros[0].Codigo).IsEqualTo("E1235");
         await Assert.That(retorno.Resultado.Erros[0].Mensagem).StartsWith("Rejeição do Emissor Nacional");
+    }
+
+    [Test]
+    public async Task Enviar_RetornoMunicipal_PreservaOsDoisMotivosDaRejeicao()
+    {
+        const string aliquota = "Rejeitado pela regras municipais: A aliquota informada não é válida. Aliquota informada: 0.0%. Aliquota esperada: 5.0%.";
+        const string autorizacao = "A empresa esta sem autorização para emissão de Nota Fiscal Eletronica.";
+        var (provedor, _, certificado) = CriarProvedorComSchema("Homologacao", RetornoSoap(
+            $"<Retorno><Status>ERRO</Status><MensagemErro>{aliquota}&#13;\r\n{autorizacao}&#13;\r\n</MensagemErro></Retorno>"));
+        using var certificadoTeste = certificado;
+        var dps = MontarDps();
+        dps.Informacoes.TipoAmbiente = DFeTipoAmbiente.Homologacao;
+
+        var retorno = await provedor.EnviarAsync(dps);
+
+        await Assert.That(retorno.Sucesso).IsFalse();
+        var mensagem = retorno.Resultado!.Erros.Single().Mensagem;
+        await Assert.That(mensagem).Contains(aliquota);
+        await Assert.That(mensagem).Contains(autorizacao);
     }
 
     [Test]
@@ -368,7 +434,10 @@ public class TestSilTecnologia
     };
 
     private static (SilTecnologiaWebService provedor, TransporteFalso transporte, X509Certificate2 certificado)
-        CriarProvedor(params string[] respostas)
+        CriarProvedor(params string[] respostas) => CriarProvedorComSchema("Producao", respostas);
+
+    private static (SilTecnologiaWebService provedor, TransporteFalso transporte, X509Certificate2 certificado)
+        CriarProvedorComSchema(string pastaSchema, params string[] respostas)
     {
         using var rsa = RSA.Create(2048);
         var requisicao = new CertificateRequest($"CN=PRESTADOR DE TESTE:{CnpjPrestador}", rsa,
@@ -380,7 +449,7 @@ public class TestSilTecnologia
         configuracao.Geral.Versao = VersaoNFSe.Ve101;
         configuracao.Geral.Salvar = false;
         configuracao.Arquivos.Salvar = false;
-        configuracao.Arquivos.PathSchemas = Path.Combine(AppContext.BaseDirectory, "Schemas", "1.01", "Producao");
+        configuracao.Arquivos.PathSchemas = Path.Combine(AppContext.BaseDirectory, "Schemas", "1.01", pastaSchema);
         configuracao.Certificados.CertificadoBytes = pfx;
         configuracao.Certificados.Senha = "1234";
         configuracao.WebServices.Ambiente = DFeTipoAmbiente.Homologacao;

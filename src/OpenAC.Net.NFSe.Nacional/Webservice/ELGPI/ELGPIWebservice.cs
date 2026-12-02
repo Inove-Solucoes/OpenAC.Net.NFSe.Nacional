@@ -1,5 +1,6 @@
 using OpenAC.Net.DFe.Core.Storage;
 using OpenAC.Net.DFe.Core.Http;
+using OpenAC.Net.DFe.Core.Common;
 using OpenAC.Net.Core.Logging;
 using OpenAC.Net.NFSe.Nacional.Common;
 using OpenAC.Net.NFSe.Nacional.Common.Model;
@@ -275,7 +276,7 @@ namespace OpenAC.Net.NFSe.Nacional.Webservice.ELGPI
             // O token segue na autenticação; null omite xInfComp, pois o schema rejeita texto vazio.
             dps.Informacoes.Servico.InformacoesComplementares.Informacoes = null;
             
-            dps.Assinar(Configuracao);
+            dps.Assinar(Configuracao, usarLayoutMunicipal: Configuracao.WebServices.Ambiente != DFeTipoAmbiente.Homologacao);
             
             ValidarSchema(SchemaNFSe.DPS, dps.Xml, dps.Versao);
 

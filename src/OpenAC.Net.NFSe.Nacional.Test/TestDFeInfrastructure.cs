@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using OpenAC.Net.DFe.Core.Http;
 using OpenAC.Net.DFe.Core.Storage;
 using OpenAC.Net.NFSe.Nacional.Storage;
@@ -11,6 +12,28 @@ namespace OpenAC.Net.NFSe.Nacional.Test;
 
 public class TestDFeInfrastructure
 {
+    [Test]
+    [Arguments("Enviar-000001-env", DFeCategorias.SolicitacaoTecnica)]
+    [Arguments("Enviar-000001-resp", DFeCategorias.RespostaTecnica)]
+    public async Task Provider_GravaJsonComConteudoDoArquivoDeEmissaoSoap(string nome, string categoria)
+    {
+        var config = new ConfiguracaoNFSe();
+        var store = new RecordingStore();
+        config.DocumentStore = store;
+        config.WebServices.Salvar = true;
+        var provider = new TestProvider(config);
+        const string conteudo = "<soap>emissão</soap>";
+
+        await provider.SaveTechnical(conteudo, nome + ".xml");
+
+        var arquivos = store.Documents.Cast<NFSeDocument>().ToArray();
+        await Assert.That(arquivos.Select(arquivo => arquivo.NomeArquivo).ToArray())
+            .IsEquivalentTo(new[] { nome + ".xml", nome + ".json" });
+        await Assert.That(arquivos.All(arquivo => arquivo.Categoria == categoria)).IsTrue();
+        using var json = JsonDocument.Parse(arquivos.Single(arquivo => arquivo.NomeArquivo.EndsWith(".json")).Conteudo);
+        await Assert.That(json.RootElement.GetProperty("corpo").GetString()).IsEqualTo(conteudo);
+    }
+
     [Test]
     public async Task Provider_UsaTransporteConfiguradoEPreservaRespostaDeErro()
     {
@@ -122,7 +145,8 @@ public class TestDFeInfrastructure
         internal Task SaveFiscal() =>
             GravarNFSeEmDiscoAsync("evento autorizado", "evento.xml", "12345678000190", DateTime.Today);
 
-        internal Task SaveTechnical() => GravarArquivoEmDiscoAsync("resposta", "evento-resp.json", null);
+        internal Task SaveTechnical(string conteudo = "resposta", string nomeArquivo = "evento-resp.json") =>
+            GravarArquivoEmDiscoAsync(conteudo, nomeArquivo, null);
     }
 
     private sealed class RecordingTransport : IDFeHttpTransport

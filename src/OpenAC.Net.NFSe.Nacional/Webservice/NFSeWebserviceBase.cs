@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Schema;
@@ -399,17 +400,27 @@ public abstract class NFSeWebserviceBase : DFeHttpServiceClient, IOpenLog
     /// <param name="nomeArquivo">Nome do arquivo.</param>
     /// <param name="documento">Documento do prestador.</param>
     /// <param name="cancellationToken">Token para cancelar a gravação.</param>
-    protected virtual Task GravarArquivoEmDiscoAsync(string conteudoArquivo, string nomeArquivo, string? documento,
+    protected virtual async Task GravarArquivoEmDiscoAsync(string conteudoArquivo, string nomeArquivo, string? documento,
         CancellationToken cancellationToken = default)
     {
-        if (!Configuracao.WebServices.Salvar) return Task.CompletedTask;
+        if (!Configuracao.WebServices.Salvar) return;
 
         cancellationToken.ThrowIfCancellationRequested();
         var categoria = nomeArquivo.Contains("-resp.", StringComparison.OrdinalIgnoreCase)
             ? DFeCategorias.RespostaTecnica
             : DFeCategorias.SolicitacaoTecnica;
-        return DocumentStore.SaveAsync(new NFSeDocument(Configuracao.Arquivos, categoria,
+        await DocumentStore.SaveAsync(new NFSeDocument(Configuracao.Arquivos, categoria,
             conteudoArquivo, nomeArquivo, documento, DateTime.Today), cancellationToken);
+
+        var arquivoEmissaoXml = nomeArquivo.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) &&
+                                (nomeArquivo.StartsWith("Enviar-", StringComparison.OrdinalIgnoreCase) ||
+                                 nomeArquivo.StartsWith("EnviarLote-", StringComparison.OrdinalIgnoreCase) ||
+                                 nomeArquivo.StartsWith("EnviarLoteSincrono-", StringComparison.OrdinalIgnoreCase));
+        if (!arquivoEmissaoXml) return;
+
+        var json = JsonSerializer.Serialize(new { corpo = conteudoArquivo });
+        await DocumentStore.SaveAsync(new NFSeDocument(Configuracao.Arquivos, categoria, json,
+            Path.ChangeExtension(nomeArquivo, ".json"), documento, DateTime.Today), cancellationToken);
     }
 
     #endregion Methods

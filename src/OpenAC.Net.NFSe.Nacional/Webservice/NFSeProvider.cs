@@ -277,9 +277,9 @@ public enum NFSeProvider : sbyte
     [Description("ISS govbr.cloud")]
     GovBR = 54,
 
-    ///<summary>
-    /// Vila Velha Soap
-    ///</summary>
+    /// <summary>
+    /// Identificador legado de Vila Velha, atendido pelo provedor SIL Tecnologia.
+    /// </summary>
     [Description("Vila Velha SOAP")]
     VilaVelhaSoap = 55,
 

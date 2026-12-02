@@ -13,7 +13,6 @@ using OpenAC.Net.NFSe.Nacional.Common.Types;
 using OpenAC.Net.NFSe.Nacional.Webservice.ELGPI;
 using OpenAC.Net.NFSe.Nacional.Webservice.Nacional;
 using OpenAC.Net.DFe.Core.Storage;
-using OpenAC.Net.NFSe.Nacional.Webservice.VilaVelhaSoap;
 
 namespace OpenAC.Net.NFSe.Nacional.Webservice;
 
@@ -272,13 +271,6 @@ public sealed partial class NFSeServiceManager
                     { VersaoNFSe.Ve101, typeof(GovBR.GovBRWebService) }
                 }
             },
-            { // Lucas Ticket: #16665 13/03/2026
-                NFSeProvider.VilaVelhaSoap, new Dictionary<VersaoNFSe, Type>
-                {
-                    { VersaoNFSe.Ve100, typeof(VilaVelhaSoapWebservice) },
-                    { VersaoNFSe.Ve101, typeof(VilaVelhaSoapWebservice) }
-                }
-            },
             {
                 NFSeProvider.SilTecnologia, new Dictionary<VersaoNFSe, Type>
                 {
@@ -287,6 +279,8 @@ public sealed partial class NFSeServiceManager
                 }
             }
         };
+
+        Providers.Add(NFSeProvider.VilaVelhaSoap, Providers[NFSeProvider.SilTecnologia]);
 
         Load();
     }

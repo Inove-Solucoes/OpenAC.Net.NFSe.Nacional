@@ -97,13 +97,16 @@ public sealed partial class Dps : DFeSignDocument<Dps>
     /// Assina o documento DPS utilizando as configurações fornecidas.
     /// </summary>
     /// <param name="configuracao">Configuração da NFSe.</param>
-    public void Assinar(ConfiguracaoNFSe configuracao)
+    public void Assinar(ConfiguracaoNFSe configuracao) =>
+        Assinar(configuracao, configuracao.WebServices.Provedor != NFSeProvider.Nacional);
+
+    internal void Assinar(ConfiguracaoNFSe configuracao, bool usarLayoutMunicipal)
     {
         var options = DFeSaveOptions.DisableFormatting;
         if (configuracao.Geral.RetirarAcentos)
             options |= DFeSaveOptions.RemoveAccents;
 
-        Assinar(configuracao, options);
+        Assinar(configuracao, options, usarLayoutMunicipal);
     }
 
     /// <summary>
@@ -111,9 +114,12 @@ public sealed partial class Dps : DFeSignDocument<Dps>
     /// </summary>
     /// <param name="configuracao">Configuração da NFSe.</param>
     /// <param name="options">Opções de salvamento do documento.</param>
-    public void Assinar(ConfiguracaoNFSe configuracao, DFeSaveOptions options)
+    public void Assinar(ConfiguracaoNFSe configuracao, DFeSaveOptions options) =>
+        Assinar(configuracao, options, configuracao.WebServices.Provedor != NFSeProvider.Nacional);
+
+    private void Assinar(ConfiguracaoNFSe configuracao, DFeSaveOptions options, bool usarLayoutMunicipal)
     {
-        Informacoes.UsarLayoutMunicipal = configuracao.WebServices.Provedor != NFSeProvider.Nacional;
+        Informacoes.UsarLayoutMunicipal = usarLayoutMunicipal;
         GerarId();
         AssinarDocumento(configuracao.Certificados.ObterCertificado(), options, false);
     }

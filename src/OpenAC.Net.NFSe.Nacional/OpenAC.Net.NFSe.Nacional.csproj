@@ -9,6 +9,8 @@
         <PackageTags>OpenAC.Net NFSe Nacional OpenNFSe</PackageTags>
         <NeutralLanguage>pt-BR</NeutralLanguage>
         <PackageId>OpenAC.Net.NFSe.Nacional</PackageId>
+        <OpenACDFeCoreSource>../../../OpenAC.Net.DFe.Core/src</OpenACDFeCoreSource>
+        <OpenACDFeCoreProject>$(OpenACDFeCoreSource)/OpenAC.Net.DFe.Core/OpenAC.Net.DFe.Core.csproj</OpenACDFeCoreProject>
         <NoWarn>$(NoWarn);SYSLIB0014;CS0108</NoWarn>
         <Description>Biblioteca para emissão e trasmissão de NFSe (Nota Fiscal de Serviço Eletrônica) Padrão Nacional.</Description>
     </PropertyGroup>
@@ -40,7 +42,10 @@
 
     <ItemGroup>
         <PackageReference Include="OpenAC.Net.Core" Version="1.6.0" />
-        <PackageReference Include="OpenAC.Net.DFe.Core" Version="1.8.2" />
+        <PackageReference Include="OpenAC.Net.DFe.Core" Version="1.8.2" Condition="!Exists('$(OpenACDFeCoreProject)')" />
+        <ProjectReference Include="$(OpenACDFeCoreProject)" Condition="Exists('$(OpenACDFeCoreProject)')" />
+        <ProjectReference Include="$(OpenACDFeCoreSource)/OpenAC.Net.DFe.Generator/OpenAC.Net.DFe.Generator.csproj"
+                          Condition="Exists('$(OpenACDFeCoreProject)')" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' or '$(TargetFrameworkIdentifier)' == '.NETStandard'">

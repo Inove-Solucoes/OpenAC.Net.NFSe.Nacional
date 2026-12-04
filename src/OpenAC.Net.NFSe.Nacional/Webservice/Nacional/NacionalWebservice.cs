@@ -130,7 +130,15 @@ public class NacionalWebservice : NFSeWebserviceBase
     /// <param name="cnpjCpf">CNPJ (14 dígitos) ou CPF (11 dígitos) a ser consultado. Enviado como cnpjConsulta ou cpfConsulta.</param>
     /// <returns>Resposta da consulta contendo os DF-e.</returns>
     /// <param name="cancellationToken">Token para cancelar a operação assíncrona.</param>
-    public override async Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, string? cnpjCpf = null, CancellationToken cancellationToken = default)
+    public override Task<NFSeResponse<RespostaConsultaDFe>> ConsultaNsuAsync(int nsu, string? cnpjCpf = null,
+        CancellationToken cancellationToken = default) => ConsultarDistribuicaoAsync(nsu, cnpjCpf, false, cancellationToken);
+
+    /// <summary>Consulta uma página da distribuição de DF-e a partir do último NSU processado.</summary>
+    public Task<NFSeResponse<RespostaConsultaDFe>> ConsultarLoteDistribuicaoAsync(int nsu, string? cnpjCpf = null,
+        CancellationToken cancellationToken = default) => ConsultarDistribuicaoAsync(nsu, cnpjCpf, true, cancellationToken);
+
+    private async Task<NFSeResponse<RespostaConsultaDFe>> ConsultarDistribuicaoAsync(int nsu, string? cnpjCpf,
+        bool lote, CancellationToken cancellationToken)
     {
         this.Log().Debug($"Webservice: [ConsultaNsu][Envio] - {nsu} {cnpjCpf}");
 
@@ -146,6 +154,8 @@ public class NacionalWebservice : NFSeWebserviceBase
                 _ => throw new ArgumentException("Informe um CNPJ com 14 dígitos ou um CPF com 11 dígitos.", nameof(cnpjCpf))
             };
         }
+
+        if (lote) query += query.Length == 0 ? "?lote=true" : "&lote=true";
 
         using var httpResponse = await SendAsync(null, HttpMethod.Get, $"{url}/DFe/{nsu}{query}", cancellationToken: cancellationToken);
 
@@ -181,6 +191,41 @@ public class NacionalWebservice : NFSeWebserviceBase
     }
 
     #endregion DFe
+
+    /// <summary>
+    /// Consulta a NFS-e na SEFIN Nacional pela chave de acesso informada em <paramref name="filtro"/>.
+    /// </summary>
+    public override async Task<NFSeResponse<RespostaConsultaNFSe>> ConsultarNFSeAsync(ConsultaNFSeFiltro filtro,
+        CancellationToken cancellationToken = default)
+    {
+        var enderecos = ServiceInfo[Configuracao.WebServices.Ambiente].Enderecos;
+        if (!enderecos.TryGetValue(TipoUrl.ConsultarNFSe, out var url) || string.IsNullOrWhiteSpace(url))
+            throw OperacaoNaoSuportada(nameof(ConsultarNFSeAsync));
+
+        var chave = filtro?.ChaveNFSe;
+        if (chave == null || chave.Length != 50 || chave.Any(digito => digito < '0' || digito > '9'))
+            throw new ArgumentException("Informe uma chave de acesso da NFS-e com 50 dígitos.", nameof(filtro));
+
+        this.Log().Debug($"Webservice: [ConsultarNFSe][Envio] - {chave}");
+        using var resposta = await SendAsync(null, HttpMethod.Get, $"{url.TrimEnd('/')}/nfse/{chave}",
+            cancellationToken: cancellationToken);
+        var corpo = await LerRespostaAsync(resposta, cancellationToken);
+        this.Log().Debug($"Webservice: [ConsultarNFSe][Resposta] - {resposta.StatusCode}");
+
+        var retorno = NFSeResponse<RespostaEnvioDps>.Create("", "", corpo, resposta.IsSuccessStatusCode, resposta.StatusCode).Resultado;
+
+        var resultado = new RespostaConsultaNFSe();
+        if (retorno?.Alertas != null)
+            resultado.Mensagens.AddRange(retorno.Alertas);
+        if (retorno?.Erros != null)
+            resultado.Mensagens.AddRange(retorno.Erros);
+
+        if (resposta.StatusCode == HttpStatusCode.OK && retorno?.NFSe is { } nota)
+            resultado.NotasFiscais.Add(nota);
+
+        return NFSeResponse<RespostaConsultaNFSe>.Create("", retorno?.XmlNFSe ?? "",
+            resultado.NotasFiscais.Count > 0, resposta.StatusCode, resultado);
+    }
 
     #region DPS
 

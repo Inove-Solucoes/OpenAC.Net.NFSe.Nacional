@@ -30,5 +30,8 @@ public enum TipoUrl
     ConsultarEvento,
 
     /// <summary>API de parâmetros municipais do ADN.</summary>
-    ParametrosMunicipais
+    ParametrosMunicipais,
+
+    /// <summary>Consulta da NFS-e por chave de acesso na SEFIN Nacional.</summary>
+    ConsultarNFSe
 }

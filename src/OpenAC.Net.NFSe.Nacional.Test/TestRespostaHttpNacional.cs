@@ -1,4 +1,7 @@
+using System.IO.Compression;
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using System.Xml.Schema;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -22,6 +25,7 @@ public class TestRespostaHttpNacional
     private const string CnpjPrestador = "12345678000195";
     private const string CodMunicipio = "3550308";
     private const string UrlHomologacao = "https://sefin.producaorestrita.nfse.test/SefinNacional";
+    private const string ChaveNFSe = "35503082212345678000195000000000000726010000000001";
 
     private const string RetornoRejeicao =
         """{"tipoAmbiente":2,"versaoAplicativo":"1.0","dataHoraProcessamento":"2026-01-01T10:00:00-03:00","erros":[{"codigo":"E0310","descricao":"Código de tributação inválido"}]}""";
@@ -77,6 +81,43 @@ public class TestRespostaHttpNacional
         await Assert.That(transporte.UltimaUrl).IsEqualTo($"{UrlHomologacao}/dps/DPS355030821234567800019500001000000000000007");
         await Assert.That(resposta.Sucesso).IsFalse();
         await Assert.That(resposta.StatusHttp).IsEqualTo(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    [Arguments(DFeTipoAmbiente.Homologacao, "https://sefin.producaorestrita.nfse.gov.br/SefinNacional")]
+    [Arguments(DFeTipoAmbiente.Producao, "https://sefin.nfse.gov.br/sefinnacional")]
+    public async Task ConsultarNFSe_PorChaveNaSefin_RetornaNotaDoXmlCompactado(DFeTipoAmbiente ambiente, string urlBase)
+    {
+        var xml = $"""<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS{ChaveNFSe}"><nNFSe>7</nNFSe></infNFSe></NFSe>""";
+        using var dados = new MemoryStream();
+        using (var gzip = new GZipStream(dados, CompressionMode.Compress, leaveOpen: true))
+            gzip.Write(Encoding.UTF8.GetBytes(xml));
+        var retorno = JsonSerializer.Serialize(new { chaveAcesso = ChaveNFSe, nfseXmlGZipB64 = Convert.ToBase64String(dados.ToArray()) });
+        var (provedor, transporte) = CriarProvedorParaConsulta(HttpStatusCode.OK, retorno, ambiente);
+
+        var resposta = await provedor.ConsultarNFSeAsync(new ConsultaNFSeFiltro { ChaveNFSe = ChaveNFSe });
+
+        await Assert.That(transporte.UltimaUrl).IsEqualTo($"{urlBase}/nfse/{ChaveNFSe}");
+        await Assert.That(resposta.Sucesso).IsTrue();
+        await Assert.That(resposta.XmlRetorno).IsEqualTo(xml);
+        var nota = resposta.Resultado!.NotasFiscais.Single();
+        await Assert.That(nota.Informacoes.Id).IsEqualTo($"NFS{ChaveNFSe}");
+        await Assert.That(nota.Informacoes.NumeroNFSe).IsEqualTo(7L);
+    }
+
+    [Test]
+    [Arguments(HttpStatusCode.NotFound)]
+    [Arguments(HttpStatusCode.Forbidden)]
+    [Arguments(HttpStatusCode.OK)]
+    public async Task ConsultarNFSe_SemXml_PreservaStatusSemConfirmarEmissao(HttpStatusCode status)
+    {
+        var (provedor, _) = CriarProvedorParaConsulta(status, "{}", DFeTipoAmbiente.Homologacao);
+
+        var resposta = await provedor.ConsultarNFSeAsync(new ConsultaNFSeFiltro { ChaveNFSe = ChaveNFSe });
+
+        await Assert.That(resposta.Sucesso).IsFalse();
+        await Assert.That(resposta.StatusHttp).IsEqualTo(status);
+        await Assert.That(resposta.Resultado!.NotasFiscais.Count).IsEqualTo(0);
     }
 
     [Test]
@@ -215,6 +256,17 @@ public class TestRespostaHttpNacional
 
         var transporte = new TransporteFalso(status, corpo);
         return (new NacionalWebservice(configuracao, servico, transporte), transporte, configuracao);
+    }
+
+    private static (NFSeWebserviceBase provedor, TransporteFalso transporte) CriarProvedorParaConsulta(
+        HttpStatusCode status, string corpo, DFeTipoAmbiente ambiente)
+    {
+        var configuracao = new ConfiguracaoNFSe();
+        configuracao.WebServices.CodigoMunicipio = -1;
+        configuracao.WebServices.Ambiente = ambiente;
+        var transporte = new TransporteFalso(status, corpo);
+        var provedor = NFSeServiceManager.Instance.GetProvider(configuracao, transporte, certificateLoader: () => null);
+        return (provedor, transporte);
     }
 
     private static Dps MontarDps()

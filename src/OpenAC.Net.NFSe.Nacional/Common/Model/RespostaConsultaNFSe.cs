@@ -3,8 +3,7 @@ using System.Collections.Generic;
 namespace OpenAC.Net.NFSe.Nacional.Common.Model;
 
 /// <summary>
-/// Resposta da consulta de NFS-e
-/// (operação <c>consultarNfse</c> do provedor Fiorilli).
+/// Resposta da consulta de NFS-e na SEFIN Nacional ou em um provedor municipal.
 /// </summary>
 public sealed class RespostaConsultaNFSe : RespostaSoapBase
 {

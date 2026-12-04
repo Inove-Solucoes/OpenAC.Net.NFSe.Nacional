@@ -1,9 +1,8 @@
 namespace OpenAC.Net.NFSe.Nacional.Common.Model;
 
 /// <summary>
-/// Filtro para consulta de NFS-e (operação <c>consultarNfse</c> do provedor Fiorilli).
-/// Informe ao menos um critério de identificação (chave, Id do DPS ou número/série do DPS)
-/// juntamente com a identificação do prestador quando aplicável.
+/// Filtro para consulta de NFS-e. Na SEFIN Nacional, informe <see cref="ChaveNFSe"/>.
+/// Para provedores municipais, os critérios de identificação dependem do provedor.
 /// </summary>
 public sealed class ConsultaNFSeFiltro
 {

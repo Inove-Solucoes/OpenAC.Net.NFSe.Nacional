@@ -323,11 +323,10 @@ public sealed class OpenNFSeNacional : IOpenNFSeNacionalClient, IOpenLog
     }
 
     /// <summary>
-    /// Consulta NFS-e por chave, Id do DPS ou número/série do DPS.
+    /// Consulta NFS-e por chave de acesso na SEFIN Nacional ou pelos critérios suportados pelo provedor municipal.
     /// </summary>
     /// <param name="filtro">Filtro da consulta.</param>
     /// <returns>Resposta contendo as NFS-e encontradas.</returns>
-    /// <remarks>Suportado apenas por provedores que expõem consulta de NFS-e (ex.: Fiorilli).</remarks>
     /// <param name="cancellationToken">Token para cancelar a operação assíncrona.</param>
     public Task<NFSeResponse<RespostaConsultaNFSe>> ConsultarNFSeAsync(ConsultaNFSeFiltro filtro,
         CancellationToken cancellationToken = default)

@@ -46,9 +46,9 @@ public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
     #region Constants
 
     /// <summary>
-    /// Data em que o layout 1.01 de Produção passa a ser idêntico ao de Homologação (07/12/2026).
+    /// Data em que o layout 1.01 de Produção passa a ser idêntico ao de Homologação (11/12/2026).
     /// </summary>
-    public static readonly DateTime DataUnificacaoLayout101 = new(2026, 12, 7);
+    public static readonly DateTime DataUnificacaoLayout101 = new(2026, 12, 11);
 
     #endregion Constants
 
@@ -79,7 +79,7 @@ public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
     #region Properties
 
     /// <summary>
-    /// Indica se deve utilizar o novo layout 1.01 (Homologação ou Produção a partir de 07/12/2026).
+    /// Indica se deve utilizar o novo layout 1.01 (Homologação ou Produção a partir de 11/12/2026).
     /// </summary>
     [DFeIgnore]
     internal bool UsarLayoutNovo101 =>
@@ -88,7 +88,8 @@ public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
          DataEmissaoLayout >= DataUnificacaoLayout101);
 
     [DFeIgnore]
-    internal bool UsarLayoutRelease2 => !UsarLayoutMunicipal && UsarLayoutNovo101;
+    internal bool UsarLayoutRelease2 => UsarLayoutNovo101 &&
+        (!UsarLayoutMunicipal || DataEmissaoLayout >= DataUnificacaoLayout101);
 
     [DFeIgnore]
     internal bool UsarLayoutMunicipal { get; set; }

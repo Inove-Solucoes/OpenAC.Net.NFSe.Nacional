@@ -161,7 +161,8 @@ public static class SilTecnologiaNFSe
         var valorServico = valores.ValoresServico.Valor;
         var descontoIncondicionado = valores.ValoresDesconto?.ValorIncodicional ?? 0;
         var descontoCondicionado = valores.ValoresDesconto?.ValorCondicional ?? 0;
-        var deducao = ValorDeducao(valores.ValoresDeducaoReducao, valorServico);
+        var deducao = valores.ValoresAjusteBC?.ValorAjusteBCISSQN ??
+                     ValorDeducao(valores.ValoresDeducaoReducao, valorServico);
 
         var municipal = valores.Tributos.Municipal;
         var baseCalculo = Arredondar(valorServico - deducao - descontoIncondicionado);

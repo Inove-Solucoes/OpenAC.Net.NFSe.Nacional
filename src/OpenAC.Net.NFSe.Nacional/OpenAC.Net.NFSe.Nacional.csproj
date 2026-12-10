@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFrameworks>net462;net48;netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
-        <TargetFrameworks Condition="'$(NETCoreAppMaximumVersion)' >= '11.0'">$(TargetFrameworks);net11.0</TargetFrameworks>
+        <TargetFrameworks Condition="'$(NETCoreAppMaximumVersion)' &gt;= '11.0'">$(TargetFrameworks);net11.0</TargetFrameworks>
         <AssemblyName>OpenAC.Net.NFSe.Nacional</AssemblyName>
         <RootNamespace>OpenAC.Net.NFSe.Nacional</RootNamespace>
         <AssemblyOriginatorKeyFile>OpenAC.snk</AssemblyOriginatorKeyFile>
@@ -43,9 +43,6 @@
     <ItemGroup>
         <PackageReference Include="OpenAC.Net.Core" Version="1.6.0" />
         <PackageReference Include="OpenAC.Net.DFe.Core" Version="1.8.2" Condition="!Exists('$(OpenACDFeCoreProject)')" />
-        <ProjectReference Include="$(OpenACDFeCoreProject)" Condition="Exists('$(OpenACDFeCoreProject)')" />
-        <ProjectReference Include="$(OpenACDFeCoreSource)/OpenAC.Net.DFe.Generator/OpenAC.Net.DFe.Generator.csproj"
-                          Condition="Exists('$(OpenACDFeCoreProject)')" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' or '$(TargetFrameworkIdentifier)' == '.NETStandard'">

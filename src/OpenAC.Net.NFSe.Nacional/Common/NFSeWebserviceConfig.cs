@@ -43,6 +43,10 @@ namespace OpenAC.Net.NFSe.Nacional.Common;
 /// </summary>
 public sealed class NFSeWebserviceConfig : DFeWebserviceConfigBase
 {
+    /// <summary>URL da calculadora do regime regular publicada no Portal Nacional de Tributação de Bens e Serviços.</summary>
+    public const string UrlOficialCalculadoraRtc =
+        "https://consumo.tributos.gov.br/servico/calcular-tributos-consumo/api/calculadora/";
+
     /// <summary>
     /// Uf do webservice em uso
     /// </summary>
@@ -87,6 +91,18 @@ public sealed class NFSeWebserviceConfig : DFeWebserviceConfigBase
     /// Ignorado pelo provedor Nacional, em que o município de incidência é definido pela Sefin.
     /// </summary>
     public string? CodigoMunicipioIncidencia { get; set; }
+
+    /// <summary>
+    /// URL base da API da Calculadora RTC para a SIL Tecnologia.
+    /// Quando vazia, o integrador pode fornecer o grupo calculado na própria NFS-e.
+    /// </summary>
+    public string? UrlCalculadoraRtc { get; set; }
+
+    /// <summary>
+    /// Fornece as alíquotas nominais vigentes a partir de 2027 para a data de competência
+    /// e o código IBGE do município de incidência do IBS.
+    /// </summary>
+    public Func<DateTime, string, AliquotasNominaisRtc?>? ObterAliquotasNominaisRtc { get; set; }
 
     /// <summary>
     /// Define se a aplicação deve validar o XML contra os schemas XSD antes do envio.

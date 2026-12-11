@@ -400,8 +400,13 @@ public abstract class NFSeWebserviceBase : DFeHttpServiceClient, IOpenLog
     /// <param name="nomeArquivo">Nome do arquivo.</param>
     /// <param name="documento">Documento do prestador.</param>
     /// <param name="cancellationToken">Token para cancelar a gravação.</param>
-    protected virtual async Task GravarArquivoEmDiscoAsync(string conteudoArquivo, string nomeArquivo, string? documento,
-        CancellationToken cancellationToken = default)
+    protected virtual Task GravarArquivoEmDiscoAsync(string conteudoArquivo, string nomeArquivo, string? documento,
+        CancellationToken cancellationToken = default) =>
+        GravarArquivoEmDiscoComMetadadosAsync(conteudoArquivo, nomeArquivo, documento, null, cancellationToken);
+
+    /// <summary>Grava o arquivo e inclui os metadados HTTP no JSON de diagnóstico da emissão, quando informados.</summary>
+    protected async Task GravarArquivoEmDiscoComMetadadosAsync(string conteudoArquivo, string nomeArquivo,
+        string? documento, object? http, CancellationToken cancellationToken)
     {
         if (!Configuracao.WebServices.Salvar) return;
 
@@ -418,7 +423,9 @@ public abstract class NFSeWebserviceBase : DFeHttpServiceClient, IOpenLog
                                  nomeArquivo.StartsWith("EnviarLoteSincrono-", StringComparison.OrdinalIgnoreCase));
         if (!arquivoEmissaoXml) return;
 
-        var json = JsonSerializer.Serialize(new { corpo = conteudoArquivo });
+        var json = http == null
+            ? JsonSerializer.Serialize(new { corpo = conteudoArquivo })
+            : JsonSerializer.Serialize(new { corpo = conteudoArquivo, http });
         await DocumentStore.SaveAsync(new NFSeDocument(Configuracao.Arquivos, categoria, json,
             Path.ChangeExtension(nomeArquivo, ".json"), documento, DateTime.Today), cancellationToken);
     }

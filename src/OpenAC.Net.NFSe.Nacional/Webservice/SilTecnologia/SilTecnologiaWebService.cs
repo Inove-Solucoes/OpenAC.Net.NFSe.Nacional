@@ -62,6 +62,7 @@ public class SilTecnologiaWebService : NFSeWebserviceBase
     #region Fields
 
     private const string UrlIbgeMunicipio = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios/";
+    private const int CodigoVilaVelha = 3205200;
 
     private static readonly ConcurrentDictionary<string, string> NomesMunicipios = new();
 
@@ -143,6 +144,16 @@ public class SilTecnologiaWebService : NFSeWebserviceBase
 
         // Valida apenas a DPS: o NFSe_v1.01.xsd exige nNFSe >= 1, mas a SIL exige nNFSe = 0.
         ValidarSchema(SchemaNFSe.DPS, dps.GetXml(options), dps.Versao);
+
+        var urlCalculadora = Configuracao.WebServices.UrlCalculadoraRtc;
+        if (nfse.Informacoes.IBSCBS == null && dps.Informacoes.IBSCBS != null &&
+            !string.IsNullOrWhiteSpace(urlCalculadora))
+        {
+            var calculadora = new SilTecnologiaCalculadoraRtc(urlCalculadora!, EnviarCalculadoraAsync);
+            nfse.Informacoes.IBSCBS = await calculadora.CalcularAsync(nfse.Informacoes, ObterNomeMunicipioAsync,
+                Configuracao.WebServices.ObterAliquotasNominaisRtc, cancellationToken);
+        }
+
         var xml = SilTecnologiaSoap.Assinar(nfse.GetXml(options), "infNFSe", Configuracao.Certificados.ObterCertificado());
 
         var documento = dps.Informacoes.Prestador.CPF ?? dps.Informacoes.Prestador.CNPJ;
@@ -333,6 +344,23 @@ public class SilTecnologiaWebService : NFSeWebserviceBase
 
     #region Helpers
 
+    /// <inheritdoc />
+    protected override DFeHttpTransportOptions CriarOpcoesHttp()
+    {
+        var opcoes = base.CriarOpcoesHttp();
+        if (ServiceInfo.Codigo == CodigoVilaVelha)
+            opcoes.AllowAutoRedirect = false;
+        return opcoes;
+    }
+
+    private async Task<HttpResponseMessage> EnviarCalculadoraAsync(HttpMethod metodo, string url, HttpContent? conteudo,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(metodo, url) { Content = conteudo };
+        return await HttpTransport.SendAsync(request, new DFeHttpTransportOptions(Configuracao.WebServices),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Cria o provedor Nacional (Sefin/ADN) com a mesma configuração, transporte e armazenamento.
     /// </summary>
@@ -395,17 +423,37 @@ public class SilTecnologiaWebService : NFSeWebserviceBase
     private async Task<(bool sucesso, string resposta)> EnviarSoapAsync(string operacao, string envelope,
         string nomeArquivo, string? documento, CancellationToken cancellationToken)
     {
+        var url = ObterUrl();
+        this.Log().Debug($"SilTecnologia: [{operacao}][{Configuracao.WebServices.Ambiente}] POST {url}");
         this.Log().Debug($"SilTecnologia: [{operacao}][Envio] - {envelope}");
         await GravarArquivoEmDiscoAsync(envelope, $"{nomeArquivo}-env.xml", documento, cancellationToken);
 
         var content = new StringContent(envelope, Encoding.UTF8, "text/xml");
         var headers = new[] { new KeyValuePair<string, string>("SOAPAction", "\"\"") };
 
-        using var httpResponse = await SendAsync(content, HttpMethod.Post, ObterUrl(), headers, cancellationToken);
+        using var httpResponse = await SendAsync(content, HttpMethod.Post, url, headers, cancellationToken);
         var resposta = await httpResponse.Content.ReadAsStringAsync();
 
-        this.Log().Debug($"SilTecnologia: [{operacao}][Resposta] - {resposta}");
-        await GravarArquivoEmDiscoAsync(resposta, $"{nomeArquivo}-resp.xml", documento, cancellationToken);
+        this.Log().Debug($"SilTecnologia: [{operacao}][Resposta HTTP {(int)httpResponse.StatusCode}] - {resposta}");
+        if (ServiceInfo.Codigo == CodigoVilaVelha && nomeArquivo.StartsWith("Enviar-", StringComparison.Ordinal))
+        {
+            var http = new
+            {
+                ambiente = Configuracao.WebServices.Ambiente.ToString(),
+                operacao,
+                metodo = HttpMethod.Post.Method,
+                urlSolicitada = url,
+                urlDaResposta = httpResponse.RequestMessage?.RequestUri?.AbsoluteUri,
+                status = (int)httpResponse.StatusCode,
+                dll = typeof(SilTecnologiaWebService).Module.ModuleVersionId
+            };
+            await GravarArquivoEmDiscoComMetadadosAsync(resposta, $"{nomeArquivo}-resp.xml", documento, http,
+                cancellationToken);
+        }
+        else
+        {
+            await GravarArquivoEmDiscoAsync(resposta, $"{nomeArquivo}-resp.xml", documento, cancellationToken);
+        }
 
         var possuiFault = SilTecnologiaSoap.PossuiFault(resposta, out var faultMsg);
         if (possuiFault) this.Log().Debug($"SilTecnologia: [{operacao}][Fault] - {faultMsg}");
@@ -423,6 +471,11 @@ public class SilTecnologiaWebService : NFSeWebserviceBase
         var ambiente = ServiceInfo[Configuracao.WebServices.Ambiente];
         if (!ambiente.Enderecos.TryGetValue(TipoUrl.Enviar, out var url) || url.IsEmpty())
             throw new InvalidOperationException("Endpoint SOAP do provedor SIL Tecnologia não configurado (TipoUrl.Enviar).");
+
+        if (ServiceInfo.Codigo == CodigoVilaVelha &&
+            (!Uri.TryCreate(url, UriKind.Absolute, out var destino) || destino.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException(
+                $"O endpoint da SIL Tecnologia em Vila Velha exige HTTPS no ambiente {Configuracao.WebServices.Ambiente}. URL configurada: {url}");
 
         return url;
     }

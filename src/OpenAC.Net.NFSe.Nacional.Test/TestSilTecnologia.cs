@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
+using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using OpenAC.Net.DFe.Core;
@@ -45,10 +46,21 @@ public class TestSilTecnologia
         await Assert.That(municipio.Provider).IsEqualTo(NFSeProvider.SilTecnologia);
         await Assert.That(manager.GetProvider(config).GetType()).IsEqualTo(typeof(SilTecnologiaWebService));
         await Assert.That(manager.Providers[NFSeProvider.VilaVelhaSoap][versao]).IsEqualTo(typeof(SilTecnologiaWebService));
-        await Assert.That(municipio[DFeTipoAmbiente.Homologacao][TipoUrl.Enviar])
-            .IsEqualTo("http://tributacao.vilavelha.es.gov.br:8080/tbwhomologacao/services/NotaFiscalNacional");
-        await Assert.That(municipio[DFeTipoAmbiente.Producao][TipoUrl.Enviar])
-            .IsEqualTo("https://tributacao.vilavelha.es.gov.br:443/tbw/services/NotaFiscalNacional");
+        var homologacao = municipio[DFeTipoAmbiente.Homologacao];
+        const string urlHomologacao = "https://tributacao.vilavelha.es.gov.br:8080/tbwhomologacao/services/NotaFiscalNacional";
+        await Assert.That(homologacao[TipoUrl.Enviar]).IsEqualTo(urlHomologacao);
+        await Assert.That(homologacao.Enderecos.Values.All(url => url == urlHomologacao)).IsTrue();
+        var producao = municipio[DFeTipoAmbiente.Producao];
+        const string urlProducao = "https://tributacao.vilavelha.es.gov.br:443/tbw/services/NotaFiscalNacional";
+        await Assert.That(producao[TipoUrl.Enviar]).IsEqualTo(urlProducao);
+        await Assert.That(producao.Enderecos.Values.All(url => url == urlProducao)).IsTrue();
+
+        var provedor = new SilTecnologiaSemCertificado(config, municipio);
+        foreach (var ambiente in new[] { DFeTipoAmbiente.Homologacao, DFeTipoAmbiente.Producao })
+        {
+            config.WebServices.Ambiente = ambiente;
+            await Assert.That(provedor.ObterOpcoesHttp().AllowAutoRedirect).IsFalse();
+        }
     }
 
     [Test]
@@ -412,6 +424,74 @@ public class TestSilTecnologia
         await Assert.That(xml).Contains("<Signature");
     }
 
+    [Test]
+    [Arguments(2026)]
+    [Arguments(2027)]
+    public async Task Enviar_ComCalculadoraRtc_IncluiGrupoCalculadoNoXmlAssinado(int ano)
+    {
+        var (provedor, transporte, certificado) = CriarProvedorConfigurado(
+            ano == 2026 ? "Producao" : "Homologacao",
+            (competencia, municipio) => competencia.Year == 2027 && municipio == CodBauru
+                ? new AliquotasNominaisRtc(0.90m, 0.10m, 0m)
+                : throw new InvalidOperationException("Consulta de alíquotas fora do município e ano configurados."),
+            """{"validoParaSiglaDfeInformado":true,"exigeGrupoIbsCbs":true}""",
+            """{"codigoLocalIncidencia":3}""",
+            """{"baseRG":980.00,"erros":[]}""",
+            """
+            {"objetos":[{"nObj":1,"tribCalc":{"IBSCBS":{"gIBSCBS":{
+              "vBC":"980.00","gIBSUF":{"pIBSUF":"0.10","vIBSUF":"0.98"},
+              "gIBSMun":{"pIBSMun":"0.00","vIBSMun":"0.00"},"vIBS":"0.98",
+              "gCBS":{"pCBS":"0.90","gRed":{"pRedAliq":"60.00","pAliqEfet":"0.36"},"vCBS":"3.53"}
+            }}}}]}
+            """,
+            RetornoSoap("<Retorno><Status>ERRO</Status><MensagemErro>Retorno de teste</MensagemErro></Retorno>"));
+        using var certificadoTeste = certificado;
+        if (ano == 2027) transporte.AvisoSimulacaoRtc = "6";
+        var dps = MontarDps();
+        dps.Informacoes.DhEmissao = dps.Informacoes.DhEmissao.AddYears(ano - 2026);
+        dps.Informacoes.Competencia = dps.Informacoes.Competencia.AddYears(ano - 2026);
+        dps.Informacoes.Servico.Informacoes.CodNBS = "115012000";
+        dps.Informacoes.IBSCBS = new RTCInfoIBSCBS { CodigoIndicadorOperacao = "050101" };
+        dps.Informacoes.IBSCBS.Valores.Tributos.CodigoSituacaoTributaria = "200";
+        dps.Informacoes.IBSCBS.Valores.Tributos.CodigoClassificacaoTributaria = "200043";
+
+        await provedor.EnviarAsync(dps);
+
+        await Assert.That(transporte.Envios.Count).IsEqualTo(5);
+        await Assert.That(transporte.Urls[3]).IsEqualTo(NFSeWebserviceConfig.UrlOficialCalculadoraRtc + "regime-geral");
+        await Assert.That(transporte.Envios[2]!).Contains("\"vISSQN\":20");
+        await Assert.That(transporte.Envios[3]!).Contains("\"tpDoc\":91");
+        await Assert.That(transporte.Envios[3]!).Contains("\"baseCalculo\":980.00");
+        using var requisicaoRtc = JsonDocument.Parse(transporte.Envios[3]!);
+        var itemRtc = requisicaoRtc.RootElement.GetProperty("itens")[0];
+        var indicouAliquotas = itemRtc.TryGetProperty("aliquotasNominais", out var aliquotas);
+        await Assert.That(indicouAliquotas).IsEqualTo(ano == 2027);
+        if (indicouAliquotas)
+        {
+            await Assert.That(aliquotas.GetProperty("cbs").GetDecimal()).IsEqualTo(0.90m);
+            await Assert.That(aliquotas.GetProperty("ibsEstadual").GetDecimal()).IsEqualTo(0.10m);
+            await Assert.That(aliquotas.GetProperty("ibsMunicipal").GetDecimal()).IsEqualTo(0m);
+        }
+        var envelope = XDocument.Parse(transporte.UltimoEnvio!);
+        var xml = envelope.Descendants().Single(x => x.Name.LocalName == "NotaFiscalNacionalGerar").Element("xml")!.Value;
+        var documento = new XmlDocument { PreserveWhitespace = true };
+        documento.LoadXml(xml);
+        var assinatura = (XmlElement)documento.GetElementsByTagName("Signature", SignedXml.XmlDsigNamespaceUrl)[0]!;
+        var signedXml = new SignedXml(documento);
+        signedXml.LoadXml(assinatura);
+        await Assert.That(signedXml.CheckSignature(certificadoTeste, true)).IsTrue();
+
+        var nfse = XDocument.Parse(xml).Root!;
+        var ns = nfse.Name.Namespace;
+        var ibscbs = nfse.Element(ns + "infNFSe")!.Element(ns + "IBSCBS")!;
+        await Assert.That(ibscbs.Element(ns + "cLocalidadeIncid")!.Value).IsEqualTo(CodBauru);
+        await Assert.That(ibscbs.Descendants(ns + "pRedAliqCBS").Single().Value).IsEqualTo("60.00");
+        await Assert.That(ibscbs.Descendants(ns + "vIBSTot").Single().Value).IsEqualTo("0.98");
+        await Assert.That(ibscbs.Descendants(ns + "vTotNF").Single().Value)
+            .IsEqualTo(ano == 2026 ? "1000.00" : "1004.51");
+        await Assert.That(ibscbs.Descendants(ns + "vCBS").Single().Value).IsEqualTo("3.53");
+    }
+
     private const string ChaveNFSe = "35060032212345678000195000000000000126104123456789";
 
     private static PedidoRegistroEvento MontarPedido(IEventoNFSe evento) => new()
@@ -437,7 +517,15 @@ public class TestSilTecnologia
         CriarProvedor(params string[] respostas) => CriarProvedorComSchema("Producao", respostas);
 
     private static (SilTecnologiaWebService provedor, TransporteFalso transporte, X509Certificate2 certificado)
-        CriarProvedorComSchema(string pastaSchema, params string[] respostas)
+        CriarProvedorComSchema(string pastaSchema, params string[] respostas) => CriarProvedor(pastaSchema, false, null, respostas);
+
+    private static (SilTecnologiaWebService provedor, TransporteFalso transporte, X509Certificate2 certificado)
+        CriarProvedorConfigurado(string pastaSchema, Func<DateTime, string, AliquotasNominaisRtc?> obterAliquotas,
+            params string[] respostas) => CriarProvedor(pastaSchema, true, obterAliquotas, respostas);
+
+    private static (SilTecnologiaWebService provedor, TransporteFalso transporte, X509Certificate2 certificado)
+        CriarProvedor(string pastaSchema, bool usarCalculadora, Func<DateTime, string, AliquotasNominaisRtc?>? obterAliquotas,
+            string[] respostas)
     {
         using var rsa = RSA.Create(2048);
         var requisicao = new CertificateRequest($"CN=PRESTADOR DE TESTE:{CnpjPrestador}", rsa,
@@ -453,6 +541,11 @@ public class TestSilTecnologia
         configuracao.Certificados.CertificadoBytes = pfx;
         configuracao.Certificados.Senha = "1234";
         configuracao.WebServices.Ambiente = DFeTipoAmbiente.Homologacao;
+        if (usarCalculadora)
+        {
+            configuracao.WebServices.UrlCalculadoraRtc = NFSeWebserviceConfig.UrlOficialCalculadoraRtc;
+            configuracao.WebServices.ObterAliquotasNominaisRtc = obterAliquotas;
+        }
 
         var servico = new NFSeServiceInfo
         {
@@ -564,10 +657,21 @@ public class TestSilTecnologia
         return dps;
     }
 
+    private sealed class SilTecnologiaSemCertificado(ConfiguracaoNFSe configuracao, NFSeServiceInfo servico)
+        : SilTecnologiaWebService(configuracao, servico)
+    {
+        protected override X509Certificate2? ObterCertificado() => null;
+        public DFeHttpTransportOptions ObterOpcoesHttp() => CriarOpcoesHttp();
+    }
+
     /// <summary>Devolve as respostas na ordem das requisições; a última se repete.</summary>
     private sealed class TransporteFalso(string[] respostas) : IDFeHttpTransport
     {
         public List<string?> Envios { get; } = [];
+
+        public List<string?> Urls { get; } = [];
+
+        public string? AvisoSimulacaoRtc { get; set; }
 
         public string? UltimoEnvio => Envios.LastOrDefault();
 
@@ -577,9 +681,13 @@ public class TestSilTecnologia
             CancellationToken cancellationToken = default)
         {
             UltimaUrl = request.RequestUri?.ToString();
+            Urls.Add(UltimaUrl);
             Envios.Add(request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
             var resposta = respostas[Math.Min(Envios.Count, respostas.Length) - 1];
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(resposta) };
+            var mensagem = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(resposta) };
+            if (AvisoSimulacaoRtc != null && UltimaUrl == NFSeWebserviceConfig.UrlOficialCalculadoraRtc + "regime-geral")
+                mensagem.Headers.Add("x-warning-dados-simulados", AvisoSimulacaoRtc);
+            return mensagem;
         }
     }
 }

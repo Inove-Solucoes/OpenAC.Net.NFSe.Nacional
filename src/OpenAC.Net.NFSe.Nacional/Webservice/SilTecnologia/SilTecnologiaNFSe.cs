@@ -193,7 +193,7 @@ public static class SilTecnologiaNFSe
         return deducao.Documentos?.Sum(x => x.ValorReducaoDeducao) ?? 0;
     }
 
-    private static string SiglaUF(string codMunicipio)
+    internal static string SiglaUF(string codMunicipio)
     {
         if (codMunicipio.Length < 2 || !int.TryParse(codMunicipio.Substring(0, 2), out var codUf) ||
             !Enum.IsDefined(typeof(DFeCodUF), codUf))

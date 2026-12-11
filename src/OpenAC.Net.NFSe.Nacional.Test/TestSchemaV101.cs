@@ -261,12 +261,12 @@ public class TestSchemaV101
     }
 
     [Test]
-    public async Task DpsProducao_AntesEAPartirDe11Dez2026_AlternaLayoutAutomaticamente()
+    public async Task Dps101_UsaLeiauteDoAmbienteIndependentementeDaData()
     {
-        // 1. Produção antes de 11/12/2026 -> Layout Produção (xDescServ antes de cNBS, sem finNFSe em infDPS, gIBSCBS em trib)
+        // Produção 1.01 mantém xDescServ antes de cNBS e gIBSCBS dentro de trib.
         var dpsAntes = MontarDps();
         dpsAntes.Informacoes.TipoAmbiente = DFeTipoAmbiente.Producao;
-        dpsAntes.Informacoes.DhEmissao = new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.FromHours(-3));
+        dpsAntes.Informacoes.DhEmissao = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.FromHours(-3));
         dpsAntes.Informacoes.Servico.Informacoes.CodNBS = "101010000";
         dpsAntes.Informacoes.Servico.Informacoes.CodInterno = "INT01";
         dpsAntes.Informacoes.IBSCBS = new RTCInfoIBSCBS
@@ -295,10 +295,10 @@ public class TestSchemaV101
         var validoProducao = XmlSchemaValidation.ValidarXml(XmlSemAssinatura(xmlAntes), CaminhoSchemaDpsProducao, out var errosProd, out _);
         await Assert.That(validoProducao).IsTrue().Because(string.Join(" | ", errosProd));
 
-        // 2. Produção a partir de 11/12/2026 -> Layout unificado com Homologação (xDescServ no fim de cServ, finNFSe em infDPS, CST/cClassTrib direto em trib)
+        // Homologação 1.01 mantém xDescServ no fim de cServ e CST/cClassTrib direto em trib.
         var dpsDepois = MontarDps();
-        dpsDepois.Informacoes.TipoAmbiente = DFeTipoAmbiente.Producao;
-        dpsDepois.Informacoes.DhEmissao = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.FromHours(-3));
+        dpsDepois.Informacoes.TipoAmbiente = DFeTipoAmbiente.Homologacao;
+        dpsDepois.Informacoes.DhEmissao = dpsAntes.Informacoes.DhEmissao;
         dpsDepois.Informacoes.Servico.Informacoes.CodNBS = "101010000";
         dpsDepois.Informacoes.Servico.Informacoes.CodInterno = "INT01";
         dpsDepois.Informacoes.IBSCBS = new RTCInfoIBSCBS

@@ -75,6 +75,34 @@ public class NacionalWebservice : NFSeWebserviceBase
 
     #region Methods
 
+    private string ObterUrlSefin(TipoUrl tipo, VersaoNFSe versao)
+    {
+        var ambiente = ServiceInfo[Configuracao.WebServices.Ambiente];
+        return versao == VersaoNFSe.Ve102 &&
+               ambiente.Enderecos.TryGetValue(TipoUrl.SefinV2, out var urlV2) &&
+               !string.IsNullOrWhiteSpace(urlV2)
+            ? urlV2.TrimEnd('/')
+            : ambiente[tipo].TrimEnd('/');
+    }
+
+    private async Task<HttpResponseMessage> ConsultarSefinAsync(TipoUrl tipo, HttpMethod metodo, string caminho,
+        CancellationToken cancellationToken)
+    {
+        var versao = Configuracao.Geral.Versao;
+        var url = ObterUrlSefin(tipo, versao);
+        var resposta = await SendAsync(null, metodo, url + caminho, cancellationToken: cancellationToken);
+        if (versao != VersaoNFSe.Ve102 || resposta.StatusCode != HttpStatusCode.NotFound)
+            return resposta;
+
+        var urlAnterior = ObterUrlSefin(tipo, VersaoNFSe.Ve101);
+        if (string.Equals(url, urlAnterior, StringComparison.OrdinalIgnoreCase))
+            return resposta;
+
+        // Em produção, documentos anteriores à migração podem estar somente na SEFIN 1.01.
+        resposta.Dispose();
+        return await SendAsync(null, metodo, urlAnterior + caminho, cancellationToken: cancellationToken);
+    }
+
     #region DANFSe
 
     /// <summary>
@@ -203,12 +231,12 @@ public class NacionalWebservice : NFSeWebserviceBase
             throw OperacaoNaoSuportada(nameof(ConsultarNFSeAsync));
 
         var chave = filtro?.ChaveNFSe;
-        if (chave == null || chave.Length != 50 || chave.Any(digito => digito < '0' || digito > '9'))
-            throw new ArgumentException("Informe uma chave de acesso da NFS-e com 50 dígitos.", nameof(filtro));
+        if (!NotaFiscalServico.ChaveAcessoValida(chave))
+            throw new ArgumentException("Informe uma chave de acesso válida da NFS-e com 50 caracteres.", nameof(filtro));
 
         this.Log().Debug($"Webservice: [ConsultarNFSe][Envio] - {chave}");
-        using var resposta = await SendAsync(null, HttpMethod.Get, $"{url.TrimEnd('/')}/nfse/{chave}",
-            cancellationToken: cancellationToken);
+        using var resposta = await ConsultarSefinAsync(TipoUrl.ConsultarNFSe, HttpMethod.Get, $"/nfse/{chave}",
+            cancellationToken);
         var corpo = await LerRespostaAsync(resposta, cancellationToken);
         this.Log().Debug($"Webservice: [ConsultarNFSe][Resposta] - {resposta.StatusCode}");
 
@@ -239,8 +267,8 @@ public class NacionalWebservice : NFSeWebserviceBase
     {
         this.Log().Debug($"Webservice: [ConsultaChaveDps][Envio] - {id}");
 
-        var url = ServiceInfo[Configuracao.WebServices.Ambiente][TipoUrl.ConsultarChaveDps];
-        using var httpResponse = await SendAsync(null, HttpMethod.Get, $"{url}/dps/{id}", cancellationToken: cancellationToken);
+        using var httpResponse = await ConsultarSefinAsync(TipoUrl.ConsultarChaveDps, HttpMethod.Get, $"/dps/{id}",
+            cancellationToken);
 
         var strResponse = await LerRespostaAsync(httpResponse, cancellationToken);
 
@@ -273,8 +301,8 @@ public class NacionalWebservice : NFSeWebserviceBase
     {
         this.Log().Debug($"Webservice: [ConsultaExisteDps][Envio] - {id}");
 
-        var url = ServiceInfo[Configuracao.WebServices.Ambiente][TipoUrl.ConsultaExisteDps];
-        using var httpResponse = await SendAsync(null, HttpMethod.Head, $"{url}/dps/{id}", cancellationToken: cancellationToken);
+        using var httpResponse = await ConsultarSefinAsync(TipoUrl.ConsultaExisteDps, HttpMethod.Head, $"/dps/{id}",
+            cancellationToken);
 
         var strResponse = await LerRespostaAsync(httpResponse, cancellationToken);
 
@@ -300,7 +328,8 @@ public class NacionalWebservice : NFSeWebserviceBase
         if (Configuracao.Geral.AssinarXml)
             evento.Assinar(Configuracao);
 
-        //ValidarSchema(SchemaNFSe.Evento, evento.Xml, evento.Versao);
+        if (evento.Versao == VersaoNFSe.Ve102)
+            ValidarSchema(SchemaNFSe.Evento, evento.Xml, evento.Versao);
 
         var documento = evento.Informacoes.CPFAutor ?? evento.Informacoes.CNPJAutor;
 
@@ -324,7 +353,7 @@ public class NacionalWebservice : NFSeWebserviceBase
         await GravarArquivoEmDiscoAsync(strEnvio, $"Evento-{prefixoNomeArquivoDps}-env.json",
             documento, cancellationToken);
 
-        var url = ServiceInfo[Configuracao.WebServices.Ambiente][TipoUrl.EnviarEvento];
+        var url = ObterUrlSefin(TipoUrl.EnviarEvento, evento.Versao);
         using var httpResponse = await SendAsync(content, HttpMethod.Post, $"{url}/nfse/{evento.Informacoes.ChNFSe}/eventos", cancellationToken: cancellationToken);
 
         var strResponse = await LerRespostaAsync(httpResponse, cancellationToken);
@@ -361,8 +390,8 @@ public class NacionalWebservice : NFSeWebserviceBase
     {
         this.Log().Debug($"Webservice: [ConsultaEvento][Envio] - {chaveAcesso}, {tipoEvento}, {numSeqEvento}");
 
-        var url = ServiceInfo[Configuracao.WebServices.Ambiente][TipoUrl.ConsultarEvento];
-        var httpResponse = await SendAsync(null, HttpMethod.Get, $"{url}/nfse/{chaveAcesso}/eventos/{tipoEvento}/{numSeqEvento}", cancellationToken: cancellationToken);
+        using var httpResponse = await ConsultarSefinAsync(TipoUrl.ConsultarEvento, HttpMethod.Get,
+            $"/nfse/{chaveAcesso}/eventos/{tipoEvento}/{numSeqEvento}", cancellationToken);
 
         var strResponse = await LerRespostaAsync(httpResponse, cancellationToken);
 
@@ -417,7 +446,7 @@ public class NacionalWebservice : NFSeWebserviceBase
 
         await GravarArquivoEmDiscoAsync(strEnvio, $"Enviar-{prefixoNomeArquivoDps}-env.json", documento, cancellationToken);
 
-        var url = ServiceInfo[Configuracao.WebServices.Ambiente][TipoUrl.Enviar];
+        var url = ObterUrlSefin(TipoUrl.Enviar, dps.Versao);
         using var httpResponse = await SendAsync(content, HttpMethod.Post, $"{url}/nfse", cancellationToken: cancellationToken);
 
         var strResponse = await LerRespostaAsync(httpResponse, cancellationToken);

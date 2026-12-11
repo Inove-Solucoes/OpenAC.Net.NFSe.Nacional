@@ -52,5 +52,10 @@ public enum VersaoNFSe
     /// Versão 2.04 do padrão ABRASF
     /// </summary>
     [DFeEnum("2-04")]
-    Ve204
+    Ve204,
+    /// <summary>
+    /// Versão 1.02 do padrão NFS-e Nacional (NT 009).
+    /// </summary>
+    [DFeEnum("1.02")]
+    Ve102
 }

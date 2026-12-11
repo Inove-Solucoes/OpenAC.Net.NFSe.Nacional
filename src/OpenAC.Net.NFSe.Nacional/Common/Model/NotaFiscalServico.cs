@@ -29,6 +29,7 @@
 // <summary></summary>
 // ***********************************************************************
 
+using System.Text.RegularExpressions;
 using OpenAC.Net.DFe.Core;
 using OpenAC.Net.DFe.Core.Attributes;
 using OpenAC.Net.DFe.Core.Common;
@@ -44,6 +45,8 @@ namespace OpenAC.Net.NFSe.Nacional.Common.Model;
 [DFeRoot("NFSe", Namespace = "http://www.sped.fazenda.gov.br/nfse")]
 public partial class NotaFiscalServico : DFeSignDocument<NotaFiscalServico>
 {
+    private static readonly Regex FormatoChave = new(@"\A[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]\z");
+
     #region Properties
 
     /// <summary>
@@ -61,6 +64,9 @@ public partial class NotaFiscalServico : DFeSignDocument<NotaFiscalServico>
     #endregion Properties
     
     #region Methods
+
+    /// <summary>Valida o formato da chave de acesso da NFS-e, inclusive no leiaute 1.02.</summary>
+    public static bool ChaveAcessoValida(string? chave) => chave != null && FormatoChave.IsMatch(chave);
 
     /// <summary>
     /// Assina digitalmente a NFSe utilizando as configurações fornecidas.

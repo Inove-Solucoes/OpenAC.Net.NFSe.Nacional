@@ -24,13 +24,13 @@ namespace OpenAC.Net.NFSe.Nacional.Common.Model;
 public sealed partial class RTCInfoTributosSitClas : DFeParentItem<RTCInfoTributosSitClas, InfDps>
 {
     /// <summary>
-    /// Código de Situação Tributária do IBS e da CBS (layout anterior a 11/12/2026 em Produção).
+    /// Código de Situação Tributária do IBS e da CBS no grupo gIBSCBS dos leiautes 1.00 e 1.01 de produção.
     /// </summary>
     [DFeElement(TipoCampo.Str, "CST", Min = 3, Max = 3, Ocorrencia = Ocorrencia.Obrigatoria, Ordem = 1)]
     public string CodigoSituacaoTributaria { get; set; } = string.Empty;
 
     /// <summary>
-    /// Código de Classificação Tributária do IBS e da CBS (layout anterior a 11/12/2026 em Produção).
+    /// Código de Classificação Tributária do IBS e da CBS no grupo gIBSCBS dos leiautes 1.00 e 1.01 de produção.
     /// </summary>
     [DFeElement(TipoCampo.Str, "cClassTrib", Min = 6, Max = 6, Ocorrencia = Ocorrencia.Obrigatoria, Ordem = 2)]
     public string CodigoClassificacaoTributaria { get; set; } = string.Empty;

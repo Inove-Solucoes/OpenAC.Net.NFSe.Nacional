@@ -24,6 +24,7 @@
 					<Enderecos>
 						<Endereco Tipo="Enviar">https://sefin.nfse.gov.br/sefinnacional</Endereco>
 						<Endereco Tipo="ConsultarNFSe">https://sefin.nfse.gov.br/sefinnacional</Endereco>
+						<Endereco Tipo="SefinV2">https://sefin.nfse.gov.br/v2</Endereco>
 						<Endereco Tipo="EnviarEvento">https://sefin.nfse.gov.br/sefinnacional</Endereco>
 						<Endereco Tipo="ConsultarNsu">https://adn.nfse.gov.br/contribuintes</Endereco>
 						<Endereco Tipo="ConsultarChave">https://adn.nfse.gov.br/contribuintes</Endereco>

@@ -430,7 +430,7 @@ public class TestSilTecnologia
     public async Task Enviar_ComCalculadoraRtc_IncluiGrupoCalculadoNoXmlAssinado(int ano)
     {
         var (provedor, transporte, certificado) = CriarProvedorConfigurado(
-            ano == 2026 ? "Producao" : "Homologacao",
+            "Producao",
             (competencia, municipio) => competencia.Year == 2027 && municipio == CodBauru
                 ? new AliquotasNominaisRtc(0.90m, 0.10m, 0m)
                 : throw new InvalidOperationException("Consulta de alíquotas fora do município e ano configurados."),

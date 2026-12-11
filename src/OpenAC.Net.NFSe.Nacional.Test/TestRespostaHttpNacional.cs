@@ -150,9 +150,9 @@ public class TestRespostaHttpNacional
     }
 
     [Test]
-    [Arguments(6, false)]
-    [Arguments(7, true)]
-    public async Task EnviarDps_EmProducao_ValidaComSchemaDoCaminhoConfigurado(int dia, bool release2)
+    [Arguments(10)]
+    [Arguments(12)]
+    public async Task EnviarDps101_EmProducao_ValidaComSchemaDoCaminhoConfigurado(int dia)
     {
         var (provedor, transporte, configuracao) = CriarProvedor(HttpStatusCode.Created, "{}");
         configuracao.WebServices.Ambiente = DFeTipoAmbiente.Producao;
@@ -162,15 +162,15 @@ public class TestRespostaHttpNacional
         dps.Informacoes.Competencia = dps.Informacoes.DhEmissao.Date;
 
         var schemas = Path.Combine(AppContext.BaseDirectory, "Schemas", "1.01");
-        configuracao.Arquivos.PathSchemas = Path.Combine(schemas, release2 ? "Producao" : "Homologacao");
+        configuracao.Arquivos.PathSchemas = Path.Combine(schemas, "Homologacao");
         await Assert.That(async () => { await provedor.EnviarAsync(dps); })
             .Throws<XmlSchemaValidationException>();
 
-        configuracao.Arquivos.PathSchemas = Path.Combine(schemas, release2 ? "Homologacao" : "Producao");
+        configuracao.Arquivos.PathSchemas = Path.Combine(schemas, "Producao");
         var resposta = await provedor.EnviarAsync(dps);
 
         await Assert.That(resposta.Sucesso).IsTrue();
-        await Assert.That(dps.Xml.Contains("<indDest>0</indDest>", StringComparison.Ordinal)).IsEqualTo(release2);
+        await Assert.That(dps.Xml.Contains("<indDest>0</indDest>", StringComparison.Ordinal)).IsFalse();
         await Assert.That(transporte.UltimaUrl).IsEqualTo("https://sefin.nfse.test/SefinNacional/nfse");
     }
 
@@ -205,6 +205,86 @@ public class TestRespostaHttpNacional
         await Assert.That(resposta.Sucesso).IsFalse();
         await Assert.That(resposta.StatusHttp).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That(resposta.Resultado!.Erros.Single().Codigo).IsEqualTo("E0310");
+    }
+
+    [Test]
+    [Arguments(DFeTipoAmbiente.Producao, "https://sefin.nfse.gov.br/v2")]
+    [Arguments(DFeTipoAmbiente.Homologacao, "https://sefin.producaorestrita.nfse.gov.br/SefinNacional")]
+    public async Task Nacional102_EnviaDpsAssinadaNoEnderecoOficial(DFeTipoAmbiente ambiente, string urlBase)
+    {
+        var (_, _, configuracao) = CriarProvedor(HttpStatusCode.Created, "{}");
+        configuracao.Geral.Versao = VersaoNFSe.Ve102;
+        configuracao.WebServices.CodigoMunicipio = -1;
+        configuracao.WebServices.Ambiente = ambiente;
+        configuracao.Arquivos.PathSchemas = Path.Combine(AppContext.BaseDirectory, "Schemas", "1.02");
+        var transporte = new TransporteFalso(HttpStatusCode.Created, "{}");
+        var provedor = NFSeServiceManager.Instance.GetProvider(configuracao, transporte, certificateLoader: () => null);
+        var dps = MontarDps();
+        dps.Versao = VersaoNFSe.Ve102;
+        dps.Informacoes.TipoAmbiente = ambiente;
+        dps.Informacoes.DhEmissao = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.FromHours(-3));
+        dps.Informacoes.Competencia = dps.Informacoes.DhEmissao.Date;
+        dps.Informacoes.Servico.Informacoes.CodNBS = "115012000";
+        dps.Informacoes.IBSCBS = new RTCInfoIBSCBS { CodigoIndicadorOperacao = "100301" };
+        dps.Informacoes.IBSCBS.Valores.Tributos.CodigoSituacaoTributaria = "000";
+        dps.Informacoes.IBSCBS.Valores.Tributos.CodigoClassificacaoTributaria = "000001";
+
+        var resposta = await provedor.EnviarAsync(dps);
+
+        await Assert.That(resposta.Sucesso).IsTrue();
+        await Assert.That(transporte.UltimaUrl).IsEqualTo($"{urlBase}/nfse");
+        await Assert.That(dps.Xml).Contains("versao=\"1.02\"");
+        await Assert.That(dps.Xml).Contains("<indDest>0</indDest>");
+        await Assert.That(dps.Xml).Contains("<trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib>");
+    }
+
+    [Test]
+    public async Task Nacional102_ConsultaChaveAlfanumericaESoUsaLegadoSeNaoEncontrar()
+    {
+        var configuracao = new ConfiguracaoNFSe();
+        configuracao.Geral.Versao = VersaoNFSe.Ve102;
+        configuracao.WebServices.CodigoMunicipio = -1;
+        configuracao.WebServices.Ambiente = DFeTipoAmbiente.Producao;
+        var transporte = new TransporteFalso(HttpStatusCode.NotFound, "{}");
+        var provedor = NFSeServiceManager.Instance.GetProvider(configuracao, transporte, certificateLoader: () => null);
+        var chave = ChaveNFSe[..45] + "A1B2" + ChaveNFSe[^1];
+
+        await provedor.ConsultarNFSeAsync(new ConsultaNFSeFiltro { ChaveNFSe = chave });
+
+        await Assert.That(transporte.Urls[0]).IsEqualTo($"https://sefin.nfse.gov.br/v2/nfse/{chave}");
+        await Assert.That(transporte.Urls[1]).IsEqualTo($"https://sefin.nfse.gov.br/sefinnacional/nfse/{chave}");
+    }
+
+    [Test]
+    [Arguments(VersaoNFSe.Ve101, "https://sefin.nfse.gov.br/sefinnacional")]
+    [Arguments(VersaoNFSe.Ve102, "https://sefin.nfse.gov.br/v2")]
+    public async Task Nacional102_EnviaCancelamentoParaVersaoDoDocumento(VersaoNFSe versao, string urlBase)
+    {
+        var (_, _, configuracao) = CriarProvedor(HttpStatusCode.BadRequest, "{}");
+        configuracao.Geral.Versao = VersaoNFSe.Ve102;
+        configuracao.WebServices.CodigoMunicipio = -1;
+        configuracao.WebServices.Ambiente = DFeTipoAmbiente.Producao;
+        configuracao.Arquivos.PathSchemas = Path.Combine(AppContext.BaseDirectory, "Schemas", "1.02");
+        var transporte = new TransporteFalso(HttpStatusCode.BadRequest, "{}");
+        var provedor = NFSeServiceManager.Instance.GetProvider(configuracao, transporte, certificateLoader: () => null);
+        var chave = versao == VersaoNFSe.Ve102 ? ChaveNFSe[..45] + "A1B2" + ChaveNFSe[^1] : ChaveNFSe;
+        var evento = new PedidoRegistroEvento
+        {
+            Versao = versao,
+            Informacoes = new InfPedReg
+            {
+                Id = $"PRE{chave}{TipoEventoCod.Cancelamento}",
+                TipoAmbiente = DFeTipoAmbiente.Producao,
+                DhEvento = DateTimeOffset.Now,
+                CNPJAutor = CnpjPrestador,
+                ChNFSe = chave,
+                Evento = new EventoCancelamento { CodMotivo = MotivoCancelamento.ErroEmissao, Motivo = "Cancelamento de teste" }
+            }
+        };
+
+        await provedor.EnviarEventoAsync(evento);
+
+        await Assert.That(transporte.UltimaUrl).IsEqualTo($"{urlBase}/nfse/{chave}/eventos");
     }
 
     private static (NacionalWebservice provedor, TransporteFalso transporte, ConfiguracaoNFSe configuracao) CriarProvedor(HttpStatusCode status,
@@ -345,11 +425,13 @@ public class TestRespostaHttpNacional
     private sealed class TransporteFalso(HttpStatusCode status, string corpo) : IDFeHttpTransport
     {
         public string? UltimaUrl { get; private set; }
+        public List<string?> Urls { get; } = [];
 
         public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, DFeHttpTransportOptions options,
             CancellationToken cancellationToken = default)
         {
             UltimaUrl = request.RequestUri?.ToString();
+            Urls.Add(UltimaUrl);
             return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(corpo) });
         }
     }

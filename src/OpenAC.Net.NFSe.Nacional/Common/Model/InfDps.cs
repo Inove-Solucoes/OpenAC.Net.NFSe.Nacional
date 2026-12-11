@@ -43,15 +43,6 @@ namespace OpenAC.Net.NFSe.Nacional.Common.Model;
 /// </summary>
 public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
 {
-    #region Constants
-
-    /// <summary>
-    /// Data em que o layout 1.01 de Produção passa a ser idêntico ao de Homologação (11/12/2026).
-    /// </summary>
-    public static readonly DateTime DataUnificacaoLayout101 = new(2026, 12, 11);
-
-    #endregion Constants
-
     #region Fields
 
     private RTCFinNFSe finalidadeNFSe = RTCFinNFSe.Regular;
@@ -79,17 +70,16 @@ public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
     #region Properties
 
     /// <summary>
-    /// Indica se deve utilizar o novo layout 1.01 (Homologação ou Produção a partir de 11/12/2026).
+    /// Indica se a DPS usa o leiaute da NT 009, incluindo o 1.02 do Emissor Nacional.
     /// </summary>
     [DFeIgnore]
     internal bool UsarLayoutNovo101 =>
-        (Parent?.Versao ?? VersaoNFSe.Ve100) == VersaoNFSe.Ve101 &&
-        (TipoAmbiente == DFeTipoAmbiente.Homologacao ||
-         DataEmissaoLayout >= DataUnificacaoLayout101);
+        Parent?.Versao == VersaoNFSe.Ve102 ||
+        (Parent?.Versao == VersaoNFSe.Ve101 && TipoAmbiente == DFeTipoAmbiente.Homologacao);
 
     [DFeIgnore]
     internal bool UsarLayoutRelease2 => UsarLayoutNovo101 &&
-        (!UsarLayoutMunicipal || DataEmissaoLayout >= DataUnificacaoLayout101);
+        (Parent?.Versao == VersaoNFSe.Ve102 || !UsarLayoutMunicipal);
 
     [DFeIgnore]
     internal bool UsarLayoutMunicipal { get; set; }
@@ -97,8 +87,6 @@ public sealed partial class InfDps : DFeParentItem<InfDps, Dps>
     internal RTCIndDest? IndicadorDestinatarioRaiz => indicadorDestinatario;
 
     internal RTCInfoDest? DestinatarioRaiz => destinatario;
-
-    private DateTime DataEmissaoLayout => DhEmissao != default ? DhEmissao.Date : DateTime.Today;
 
     /// <summary>
     /// Identificador único da DPS.

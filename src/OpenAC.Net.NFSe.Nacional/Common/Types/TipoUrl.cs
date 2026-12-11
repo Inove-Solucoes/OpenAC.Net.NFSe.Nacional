@@ -33,5 +33,8 @@ public enum TipoUrl
     ParametrosMunicipais,
 
     /// <summary>Consulta da NFS-e por chave de acesso na SEFIN Nacional.</summary>
-    ConsultarNFSe
+    ConsultarNFSe,
+
+    /// <summary>Endereço da SEFIN Nacional para documentos do leiaute 1.02.</summary>
+    SefinV2
 }
